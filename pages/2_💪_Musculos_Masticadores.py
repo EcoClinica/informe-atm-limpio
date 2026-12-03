@@ -182,23 +182,27 @@ def _a_float(val_txt):
     except ValueError:
         return None
 
-def calcular_engrosamiento(reposo, contraccion):
+def calcular_engrosamiento_num(reposo, contraccion):
     v_r = _a_float(reposo)
     v_c = _a_float(contraccion)
     if v_r is None or v_c is None or v_r <= 0:
+        return None
+    return ((v_c - v_r) / v_r) * 100
+
+def calcular_engrosamiento(reposo, contraccion):
+    res = calcular_engrosamiento_num(reposo, contraccion)
+    if res is None:
         return "Pendiente"
-    resultado = ((v_c - v_r) / v_r) * 100
-    return f"+{resultado:.2f}%" if resultado > 0 else f"{resultado:.2f}%"
+    return f"+{res:.2f}%" if res > 0 else f"{res:.2f}%"
 
 def _limites_hipertrofia(tipo_musculo, sexo_val):
-    # Devuelve (max_reposo, max_contraccion) de referencia
     if tipo_musculo == "masetero":
         if sexo_val == "Femenino":
             return 10.0, 12.0
         if sexo_val == "Masculino":
             return 12.0, 15.0
         return 11.0, 13.5
-    else:  # temporal
+    else:
         if sexo_val == "Femenino":
             return 4.8, 6.0
         if sexo_val == "Masculino":
@@ -246,14 +250,14 @@ def _detectar_fasciculaciones(hallazgos_lista, simetria_lista):
     if "bilateral" in hall_txt:
         return True, "bilateral"
     if "derech" in hall_txt:
-        return True, "lado derecho"
+        return True, "el lado derecho"
     if "izquierd" in hall_txt:
-        return True, "lado izquierdo"
+        return True, "el lado izquierdo"
     if "hipertrofia derecha" in sim_txt:
-        return True, "lado derecho"
+        return True, "el lado derecho"
     if "hipertrofia izquierda" in sim_txt:
-        return True, "lado izquierdo"
-    return True, "lado no especificado"
+        return True, "el lado izquierdo"
+    return True, "el lado no especificado"
 
 def redactar_conclusion_musculo(
     etiqueta_titulo, tipo_musculo, sexo_val,
@@ -263,6 +267,15 @@ def redactar_conclusion_musculo(
     max_r, max_c = _limites_hipertrofia(tipo_musculo, sexo_val)
     hiper_d = _lado_hipertrofiado(rep_d, con_d, max_r, max_c)
     hiper_i = _lado_hipertrofiado(rep_i, con_i, max_r, max_c)
+    tiene_hiper = hiper_d or hiper_i
+
+    pct_d = calcular_engrosamiento_num(rep_d, con_d)
+    pct_i = calcular_engrosamiento_num(rep_i, con_i)
+    pendiente_negativa_en_hipertrofia = tiene_hiper and (
+        (hiper_d and pct_d is not None and pct_d < 0) or
+        (hiper_i and pct_i is not None and pct_i < 0)
+    )
+
     tiene_asim, predominio = _detectar_predominio_asimetria(simetria_lista, rep_d, con_d, rep_i, con_i)
     tiene_fasc, lado_fasc = _detectar_fasciculaciones(hallazgos_lista, simetria_lista)
 
@@ -291,11 +304,11 @@ def redactar_conclusion_musculo(
 
     if tiene_fasc:
         if lado_fasc == "bilateral":
-            partes.append("fasciculaciones bilaterales")
+            partes.append("durante la contracción se observan fasciculaciones bilateral")
         elif lado_fasc:
-            partes.append(f"fasciculaciones en {lado_fasc}")
+            partes.append(f"durante la contracción se observan fasciculaciones en {lado_fasc}")
         else:
-            partes.append("fasciculaciones")
+            partes.append("durante la contracción se observan fasciculaciones")
 
     otros_hall = [
         h.lower() for h in hallazgos_lista
@@ -307,6 +320,9 @@ def redactar_conclusion_musculo(
     ecos_no_normales = [e.lower() for e in eco_lista if "normal" not in e.lower()]
     if ecos_no_normales:
         partes.append(", ".join(ecos_no_normales))
+
+    if pendiente_negativa_en_hipertrofia:
+        partes.append("durante la contracción máxima, se observa una reducción paradójica del grosor muscular posiblemente por la rigidez de la fascia")
 
     if not partes:
         return f"{etiqueta_titulo}: sin hallazgos patológicos relevantes."
