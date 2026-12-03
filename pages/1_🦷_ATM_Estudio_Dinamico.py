@@ -138,13 +138,27 @@ def componente_microfono_visible(lado_id):
     """
     return components.html(js_code, height=65, scrolling=False)
 
-# --- FUNCIÓN INTELIGENTE: EXTRAE Y ASIGNA POR ORDEN LOS DATOS ---
-def procesar_medidas_sistema(texto_dictado, manual_as, manual_lat, manual_pi):
+# --- FUNCIÓN INTELIGENTE: AUTORRELLENA LAS 3 CASILLAS EN ORDEN DESDE EL DICTADO ---
+def aplicar_dictado_a_casillas(texto_dictado, clave_dictado_previo, key_as, key_lat, key_pi):
+    if key_as not in st.session_state:
+        st.session_state[key_as] = ""
+    if key_lat not in st.session_state:
+        st.session_state[key_lat] = ""
+    if key_pi not in st.session_state:
+        st.session_state[key_pi] = ""
+    if clave_dictado_previo not in st.session_state:
+        st.session_state[clave_dictado_previo] = None
+
     if texto_dictado and isinstance(texto_dictado, str) and texto_dictado.strip():
-        numeros = re.findall(r"[0-9]+(?:\.[0-9]+)?", texto_dictado)
-        if len(numeros) >= 3:
-            return numeros[0], numeros[1], numeros[2]
-    return manual_as, manual_lat, manual_pi
+        if texto_dictado != st.session_state[clave_dictado_previo]:
+            numeros = re.findall(r"[0-9]+(?:\.[0-9]+)?", texto_dictado.replace(",", "."))
+            if len(numeros) >= 3:
+                st.session_state[key_as] = numeros[0]
+                st.session_state[key_lat] = numeros[1]
+                st.session_state[key_pi] = numeros[2]
+                st.session_state[clave_dictado_previo] = texto_dictado
+
+    return st.session_state[key_as], st.session_state[key_lat], st.session_state[key_pi]
 
 # --- FUNCIÓN MATEMÁTICA DEL ÍNDICE DE PULLINGER ---
 def calcular_posicion_condilo(ant_sup_txt, post_inf_txt):
@@ -293,13 +307,16 @@ with col_der:
     st.markdown("<p class='titulo-medidas'>Medidas (mm):</p>", unsafe_allow_html=True)
     
     dictado_der = componente_microfono_visible("der")
+    med_as_der, med_lat_der, med_pi_der = aplicar_dictado_a_casillas(
+        dictado_der, "_prev_dictado_der", "man_as_der", "man_lat_der", "man_pi_der"
+    )
     
     m1, m2, m3 = st.columns(3)
     with m1: manual_as_der = st.text_input("Anterosuperior (D)", key="man_as_der")
     with m2: manual_lat_der = st.text_input("Lateral (D)", key="man_lat_der")
     with m3: manual_pi_der = st.text_input("Posteroinferior (D)", key="man_pi_der")
     
-    med_as_der, med_lat_der, med_pi_der = procesar_medidas_sistema(dictado_der, manual_as_der, manual_lat_der, manual_pi_der)
+    med_as_der, med_lat_der, med_pi_der = manual_as_der, manual_lat_der, manual_pi_der
     
     res_der = calcular_posicion_condilo(med_as_der, med_pi_der)
     st.markdown(f"<div class='resultado-calculo'><strong>🧮 Índice de posición condilar (Pullinger) (D):</strong> {res_der}</div>", unsafe_allow_html=True)
@@ -332,13 +349,16 @@ with col_izq:
     st.markdown("<p class='titulo-medidas'>Medidas (mm):</p>", unsafe_allow_html=True)
     
     dictado_izq = componente_microfono_visible("izq")
+    med_as_izq, med_lat_izq, med_pi_izq = aplicar_dictado_a_casillas(
+        dictado_izq, "_prev_dictado_izq", "man_as_izq", "man_lat_izq", "man_pi_izq"
+    )
     
     m4, m5, m6 = st.columns(3)
     with m4: manual_as_izq = st.text_input("Anterosuperior (I)", key="man_as_izq")
     with m5: manual_lat_izq = st.text_input("Lateral (I)", key="man_lat_izq")
     with m6: manual_pi_izq = st.text_input("Posteroinferior (I)", key="man_pi_izq")
     
-    med_as_izq, med_lat_izq, med_pi_izq = procesar_medidas_sistema(dictado_izq, manual_as_izq, manual_lat_izq, manual_pi_izq)
+    med_as_izq, med_lat_izq, med_pi_izq = manual_as_izq, manual_lat_izq, manual_pi_izq
     
     res_izq = calcular_posicion_condilo(med_as_izq, med_pi_izq)
     st.markdown(f"<div class='resultado-calculo'><strong>🧮 Índice de posición condilar (Pullinger) (I):</strong> {res_izq}</div>", unsafe_allow_html=True)
@@ -372,8 +392,7 @@ if "conclusion_box" not in st.session_state:
     st.session_state.conclusion_box = conclusion_sugerida
     st.session_state.ultima_sugerida = conclusion_sugerida
     st.session_state.editada_a_mano = False
-
-if not st.session_state.editada_a_mano and conclusion_sugerida != st.session_state.ultima_sugerida:
+elif not st.session_state.editada_a_mano and conclusion_sugerida != st.session_state.ultima_sugerida:
     st.session_state.conclusion_box = conclusion_sugerida
     st.session_state.ultima_sugerida = conclusion_sugerida
 
@@ -405,7 +424,7 @@ try:
     espacio_der_txt = ", ".join(espacio_der)
     morfologia_izq_txt = ", ".join(morfologia_izq)
     espacio_izq_txt = ", ".join(espacio_izq)
-    
+
     contexto = {
         'nombres': nombres, 'apellidos': apellidos, 'edad': edad, 'derivado': derivado,
         'fecha': fecha.strftime("%d/%m/%Y"), 'motivo': motivo, 'antecedentes': antecedentes, 'tratamiento_act': tratamiento_act,
