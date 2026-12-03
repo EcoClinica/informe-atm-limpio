@@ -138,25 +138,13 @@ def componente_microfono_visible(lado_id):
     """
     return components.html(js_code, height=65, scrolling=False)
 
-# --- FUNCIÓN INTELIGENTE: AUTORRELLENA LAS 3 CASILLAS EN ORDEN DESDE EL DICTADO ---
-def aplicar_dictado_a_casillas(texto_dictado, clave_dictado_previo, key_as, key_lat, key_pi):
-    if key_as not in st.session_state:
-        st.session_state[key_as] = ""
-    if key_lat not in st.session_state:
-        st.session_state[key_lat] = ""
-    if key_pi not in st.session_state:
-        st.session_state[key_pi] = ""
-    if clave_dictado_previo not in st.session_state:
-        st.session_state[clave_dictado_previo] = None
-
+# --- FUNCIÓN INTELIGENTE: EXTRAE Y ASIGNA POR ORDEN LOS DATOS ---
+def procesar_medidas_sistema(texto_dictado, manual_as, manual_lat, manual_pi):
     if texto_dictado and isinstance(texto_dictado, str) and texto_dictado.strip():
-        if texto_dictado != st.session_state[clave_dictado_previo]:
-            numeros = re.findall(r"[0-9]+(?:\.[0-9]+)?", texto_dictado.replace(",", "."))
-            if len(numeros) >= 3:
-                st.session_state[key_as] = numeros[0]
-                st.session_state[key_lat] = numeros[1]
-                st.session_state[key_pi] = numeros[2]
-                st.session_state[clave_dictado_previo] = texto_dictado
+        numeros = re.findall(r"[0-9]+(?:\.[0-9]+)?", texto_dictado.replace(",", "."))
+        if len(numeros) >= 3:
+            return numeros[0], numeros[1], numeros[2]
+    return manual_as, manual_lat, manual_pi
 
 # --- FUNCIÓN MATEMÁTICA DEL ÍNDICE DE PULLINGER ---
 def calcular_posicion_condilo(ant_sup_txt, post_inf_txt):
@@ -335,14 +323,13 @@ with col_der:
     st.markdown("<p class='titulo-medidas'>Medidas (mm):</p>", unsafe_allow_html=True)
     
     dictado_der = componente_microfono_visible("der")
-    aplicar_dictado_a_casillas(dictado_der, "_prev_dictado_der", "man_as_der", "man_lat_der", "man_pi_der")
     
     m1, m2, m3 = st.columns(3)
     with m1: manual_as_der = st.text_input("Anterosuperior (D)", key="man_as_der")
     with m2: manual_lat_der = st.text_input("Lateral (D)", key="man_lat_der")
     with m3: manual_pi_der = st.text_input("Posteroinferior (D)", key="man_pi_der")
     
-    med_as_der, med_lat_der, med_pi_der = manual_as_der, manual_lat_der, manual_pi_der
+    med_as_der, med_lat_der, med_pi_der = procesar_medidas_sistema(dictado_der, manual_as_der, manual_lat_der, manual_pi_der)
     
     res_der = calcular_posicion_condilo(med_as_der, med_pi_der)
     st.markdown(f"<div class='resultado-calculo'><strong>🧮 Índice de posición condilar (Pullinger) (D):</strong> {res_der}</div>", unsafe_allow_html=True)
@@ -375,14 +362,13 @@ with col_izq:
     st.markdown("<p class='titulo-medidas'>Medidas (mm):</p>", unsafe_allow_html=True)
     
     dictado_izq = componente_microfono_visible("izq")
-    aplicar_dictado_a_casillas(dictado_izq, "_prev_dictado_izq", "man_as_izq", "man_lat_izq", "man_pi_izq")
     
     m4, m5, m6 = st.columns(3)
     with m4: manual_as_izq = st.text_input("Anterosuperior (I)", key="man_as_izq")
     with m5: manual_lat_izq = st.text_input("Lateral (I)", key="man_lat_izq")
     with m6: manual_pi_izq = st.text_input("Posteroinferior (I)", key="man_pi_izq")
     
-    med_as_izq, med_lat_izq, med_pi_izq = manual_as_izq, manual_lat_izq, manual_pi_izq
+    med_as_izq, med_lat_izq, med_pi_izq = procesar_medidas_sistema(dictado_izq, manual_as_izq, manual_lat_izq, manual_pi_izq)
     
     res_izq = calcular_posicion_condilo(med_as_izq, med_pi_izq)
     st.markdown(f"<div class='resultado-calculo'><strong>🧮 Índice de posición condilar (Pullinger) (I):</strong> {res_izq}</div>", unsafe_allow_html=True)
@@ -452,11 +438,14 @@ try:
     pullinger_der_fmt = f"{res_der}%" if res_der not in ("Esperando medidas...", "Medidas no válidas") else res_der
     pullinger_izq_fmt = f"{res_izq}%" if res_izq not in ("Esperando medidas...", "Medidas no válidas") else res_izq
 
+    repo_der_comp = f"{repo_forma_der} ({repo_tipo_der})".strip()
+    repo_izq_comp = f"{repo_forma_izq} ({repo_tipo_izq})".strip()
+
     contexto = {
         'nombres': nombres, 'apellidos': apellidos, 'edad': edad, 'derivado': derivado,
         'fecha': fecha.strftime("%d/%m/%Y"), 'motivo': motivo, 'antecedentes': antecedentes, 'tratamiento_act': tratamiento_act,
 
-        # Derecha - claves originales y descriptivas para plantilla_atm.docx
+        # Derecha
         'morfologia_der': morfologia_der_txt, 'condilo_der': morfologia_der_txt, 'condilo_mandibular_der': morfologia_der_txt,
         'cartilago_der': cartilago_der,
         'espacio_der': espacio_der_txt, 'derrame_der': espacio_der_txt, 'derrame_articular_der': espacio_der_txt, 'espacio_articular_der': espacio_der_txt,
@@ -467,12 +456,13 @@ try:
         'relacion_der': relacion_der, 'relacion_condilo_der': relacion_der,
         'calculo_relacion_der': res_der, 'pullinger_der': pullinger_der_fmt, 'indice_pullinger_der': pullinger_der_fmt, 'porcentaje_pullinger_der': pullinger_der_fmt,
         'hora_cerrada_der': hora_cerrada_der, 'hora_der': hora_cerrada_der, 'situacion_hora_der': hora_cerrada_der,
-        'cerrada_txt_der': cerrada_txt_der, 'boca_cerrada_der': cerrada_txt_der,
-        'abierta_txt_der': open_txt_der, 'boca_abierta_der': open_txt_der,
+        'cerrada_txt_der': cerrada_txt_der, 'boca_cerrada_der': cerrada_txt_der, 'cerrada_der': cerrada_txt_der,
+        'abierta_txt_der': open_txt_der, 'boca_abierta_der': open_txt_der, 'abierta_der': open_txt_der, 'open_txt_der': open_txt_der,
         'repo_forma_der': repo_forma_der, 'repo_tipo_der': repo_tipo_der,
-        'reposicion_der': f"{repo_forma_der} — {repo_tipo_der}".strip(" —"),
+        'reposicion_forma_der': repo_forma_der, 'reposicion_tipo_der': repo_tipo_der,
+        'reposicion_der': repo_der_comp, 'repo_der': repo_der_comp,
 
-        # Izquierda - claves originales y descriptivas para plantilla_atm.docx
+        # Izquierda
         'morfologia_izq': morfologia_izq_txt, 'condilo_izq': morfologia_izq_txt, 'condilo_mandibular_izq': morfologia_izq_txt,
         'cartilago_izq': cartilago_izq,
         'espacio_izq': espacio_izq_txt, 'derrame_izq': espacio_izq_txt, 'derrame_articular_izq': espacio_izq_txt, 'espacio_articular_izq': espacio_izq_txt,
@@ -483,10 +473,11 @@ try:
         'relacion_izq': relacion_izq, 'relacion_condilo_izq': relacion_izq,
         'calculo_relacion_izq': res_izq, 'pullinger_izq': pullinger_izq_fmt, 'indice_pullinger_izq': pullinger_izq_fmt, 'porcentaje_pullinger_izq': pullinger_izq_fmt,
         'hora_cerrada_izq': hora_cerrada_izq, 'hora_izq': hora_cerrada_izq, 'situacion_hora_izq': hora_cerrada_izq,
-        'cerrada_txt_izq': cerrada_txt_izq, 'boca_cerrada_izq': cerrada_txt_izq,
-        'abierta_txt_izq': open_txt_izq, 'boca_abierta_izq': open_txt_izq,
+        'cerrada_txt_izq': cerrada_txt_izq, 'boca_cerrada_izq': cerrada_txt_izq, 'cerrada_izq': cerrada_txt_izq,
+        'abierta_txt_izq': open_txt_izq, 'boca_abierta_izq': open_txt_izq, 'abierta_izq': open_txt_izq, 'open_txt_izq': open_txt_izq,
         'repo_forma_izq': repo_forma_izq, 'repo_tipo_izq': repo_tipo_izq,
-        'reposicion_izq': f"{repo_forma_izq} — {repo_tipo_izq}".strip(" —"),
+        'reposicion_forma_izq': repo_forma_izq, 'reposicion_tipo_izq': repo_tipo_izq,
+        'reposicion_izq': repo_izq_comp, 'repo_izq': repo_izq_comp,
 
         'conclusion': conclusion
     }
