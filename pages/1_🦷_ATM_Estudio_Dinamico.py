@@ -440,8 +440,10 @@ try:
 
     repo_der_comp = f"{repo_forma_der} ({repo_tipo_der})".strip()
     repo_izq_comp = f"{repo_forma_izq} ({repo_tipo_izq})".strip()
+    paciente_completo = f"{nombres} {apellidos}".strip()
 
     contexto = {
+        'paciente': paciente_completo,
         'nombres': nombres, 'apellidos': apellidos, 'edad': edad, 'derivado': derivado,
         'fecha': fecha.strftime("%d/%m/%Y"), 'motivo': motivo, 'antecedentes': antecedentes, 'tratamiento_act': tratamiento_act,
 
