@@ -240,24 +240,30 @@ def _detectar_predominio_asimetria(simetria_lista, rep_d_txt, con_d_txt, rep_i_t
 
     return tiene_asimetria, predominio
 
-def _detectar_fasciculaciones(hallazgos_lista, simetria_lista):
-    hall_txt = " ".join(hallazgos_lista).lower()
-    tiene_fasc = "fasciculacion" in hall_txt
-    if not tiene_fasc:
-        return False, None
-
+def _lado_hallazgo(simetria_lista, hiper_d, hiper_i, rep_d_txt, con_d_txt, rep_i_txt, con_i_txt):
     sim_txt = " ".join(simetria_lista).lower()
-    if "bilateral" in hall_txt:
-        return True, "bilateral"
-    if "derech" in hall_txt:
-        return True, "el lado derecho"
-    if "izquierd" in hall_txt:
-        return True, "el lado izquierdo"
-    if "hipertrofia derecha" in sim_txt:
-        return True, "el lado derecho"
-    if "hipertrofia izquierda" in sim_txt:
-        return True, "el lado izquierdo"
-    return True, "el lado no especificado"
+    if "bilateral" in sim_txt:
+        return "bilateral"
+    if "hipertrofia derecha" in sim_txt or "derecha" in sim_txt:
+        return "lado derecho"
+    if "hipertrofia izquierda" in sim_txt or "izquierda" in sim_txt:
+        return "lado izquierdo"
+    if hiper_d and hiper_i:
+        return "bilateral"
+    if hiper_d:
+        return "lado derecho"
+    if hiper_i:
+        return "lado izquierdo"
+
+    rd = _a_float(rep_d_txt)
+    cd = _a_float(con_d_txt)
+    ri = _a_float(rep_i_txt)
+    ci = _a_float(con_i_txt)
+    val_d = cd if cd is not None else rd
+    val_i = ci if ci is not None else ri
+    if val_d is not None and val_i is not None and abs(val_d - val_i) >= 0.3:
+        return "lado derecho" if val_d > val_i else "lado izquierdo"
+    return "bilateral"
 
 def redactar_conclusion_musculo(
     etiqueta_titulo, tipo_musculo, sexo_val,
@@ -267,67 +273,59 @@ def redactar_conclusion_musculo(
     max_r, max_c = _limites_hipertrofia(tipo_musculo, sexo_val)
     hiper_d = _lado_hipertrofiado(rep_d, con_d, max_r, max_c)
     hiper_i = _lado_hipertrofiado(rep_i, con_i, max_r, max_c)
-    tiene_hiper = hiper_d or hiper_i
-
-    pct_d = calcular_engrosamiento_num(rep_d, con_d)
-    pct_i = calcular_engrosamiento_num(rep_i, con_i)
-    pendiente_negativa_en_hipertrofia = tiene_hiper and (
-        (hiper_d and pct_d is not None and pct_d < 0) or
-        (hiper_i and pct_i is not None and pct_i < 0)
-    )
-
     tiene_asim, predominio = _detectar_predominio_asimetria(simetria_lista, rep_d, con_d, rep_i, con_i)
-    tiene_fasc, lado_fasc = _detectar_fasciculaciones(hallazgos_lista, simetria_lista)
+    lado_ref = _lado_hallazgo(simetria_lista, hiper_d, hiper_i, rep_d, con_d, rep_i, con_i)
 
-    partes = []
-
+    # Paso 1: Hipertrofia y asimetría (termina con punto y seguido)
     if hiper_d and hiper_i:
-        frase_hiper = "hipertrofia muscular bilateral"
+        paso_1 = "Presenta hipertrofia bilateral"
         if tiene_asim and predominio:
-            frase_hiper += f" con asimetría a predominio {predominio}"
-        partes.append(frase_hiper)
+            paso_1 += f" con asimetría a predominio del lado {predominio}"
     elif hiper_d:
-        frase_hiper = "hipertrofia muscular en lado derecho"
-        if tiene_asim and predominio == "derecho":
-            frase_hiper += " (a predominio derecho)"
-        partes.append(frase_hiper)
-    elif hiper_i:
-        frase_hiper = "hipertrofia muscular en lado izquierdo"
-        if tiene_asim and predominio == "izquierdo":
-            frase_hiper += " (a predominio izquierdo)"
-        partes.append(frase_hiper)
-    else:
+        paso_1 = "Presenta hipertrofia en el lado derecho"
         if tiene_asim and predominio:
-            partes.append(f"sin hipertrofia franca por espesor, con asimetría a predominio {predominio}")
-        elif any(_a_float(x) is not None for x in (rep_d, con_d, rep_i, con_i)):
-            partes.append("sin hipertrofia muscular significativa")
+            paso_1 += f" con asimetría a predominio del lado {predominio}"
+    elif hiper_i:
+        paso_1 = "Presenta hipertrofia en el lado izquierdo"
+        if tiene_asim and predominio:
+            paso_1 += f" con asimetría a predominio del lado {predominio}"
+    else:
+        paso_1 = "No presenta valores de hipertrofia"
+        if tiene_asim and predominio:
+            paso_1 += f", con asimetría a predominio del lado {predominio}"
+    paso_1 += "."
 
-    if tiene_fasc:
-        if lado_fasc == "bilateral":
-            partes.append("durante la contracción se observan fasciculaciones bilateral")
-        elif lado_fasc:
-            partes.append(f"durante la contracción se observan fasciculaciones en {lado_fasc}")
-        else:
-            partes.append("durante la contracción se observan fasciculaciones")
-
+    # Paso 2: Otros hallazgos del desplegable y de qué lado son (termina con punto y seguido)
     otros_hall = [
         h.lower() for h in hallazgos_lista
         if "fasciculacion" not in h.lower() and "sin hallazgos patológicos relevantes" not in h.lower()
     ]
-    if otros_hall:
-        partes.append(", ".join(otros_hall))
+    ecos_alterados = [e.lower() for e in eco_lista if "normal" not in e.lower()]
 
-    ecos_no_normales = [e.lower() for e in eco_lista if "normal" not in e.lower()]
-    if ecos_no_normales:
-        partes.append(", ".join(ecos_no_normales))
+    if otros_hall or ecos_alterados:
+        items_paso_2 = []
+        for item in otros_hall:
+            if lado_ref == "bilateral":
+                items_paso_2.append(f"{item} a nivel bilateral")
+            else:
+                items_paso_2.append(f"{item} en {lado_ref}")
+        for eco_item in ecos_alterados:
+            if lado_ref == "bilateral":
+                items_paso_2.append(f"{eco_item} a nivel bilateral")
+            else:
+                items_paso_2.append(f"{eco_item} en {lado_ref}")
+        paso_2 = "Se observa " + ", ".join(items_paso_2) + "."
+    else:
+        paso_2 = "Sin otros hallazgos relevantes."
 
-    if pendiente_negativa_en_hipertrofia:
-        partes.append("durante la contracción máxima, se observa una reducción paradójica del grosor muscular posiblemente por la rigidez de la fascia")
+    # Paso 3: Fasciculaciones
+    hall_txt = " ".join(hallazgos_lista).lower()
+    tiene_fasc = "fasciculacion" in hall_txt
+    if tiene_fasc:
+        paso_3 = "durante la contracción máxima, se observa una reducción paradójica del grosor muscular posiblemente por la rigidez de la fascia"
+        return f"{etiqueta_titulo}: {paso_1} {paso_2} {paso_3}"
 
-    if not partes:
-        return f"{etiqueta_titulo}: sin hallazgos patológicos relevantes."
-
-    return f"{etiqueta_titulo}: " + "; ".join(partes) + "."
+    return f"{etiqueta_titulo}: {paso_1} {paso_2}"
 
 def construir_conclusion_muscular(
     sexo_val,
@@ -335,7 +333,7 @@ def construir_conclusion_muscular(
     rep_d_tem, con_d_tem, rep_i_tem, con_i_tem, eco_tem, sim_tem, hal_tem,
 ):
     c_mas = redactar_conclusion_musculo(
-        "Músculos masticadores (maseteros)", "masetero", sexo_val,
+        "Músculos maseteros", "masetero", sexo_val,
         rep_d_mas, con_d_mas, rep_i_mas, con_i_mas, eco_mas, sim_mas, hal_mas
     )
     c_tem = redactar_conclusion_musculo(
